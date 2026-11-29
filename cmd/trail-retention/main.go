@@ -17,6 +17,7 @@ import (
 	"github.com/vestavision/trail"
 	"github.com/vestavision/trail/archive"
 	"github.com/vestavision/trail/internal/envfile"
+	"github.com/vestavision/trail/internal/startup"
 	"github.com/vestavision/trail/payload"
 	"github.com/vestavision/trail/payload/filesystem"
 	trails3 "github.com/vestavision/trail/payload/s3"
@@ -88,6 +89,17 @@ func main() {
 	}
 }
 func run(ctx context.Context, args []string) error {
+	mode, err := startup.ReadMode()
+	if err != nil {
+		return err
+	}
+	if mode.MigrationOnly {
+		store, err := openStore(ctx)
+		if err != nil {
+			return err
+		}
+		return store.Close()
+	}
 	if len(args) == 0 {
 		return errors.New("usage: trail-retention <run|archives|inspect|restore>")
 	}
@@ -299,16 +311,24 @@ func openStore(ctx context.Context) (interface {
 	switch env("TRAIL_STORE", "clickhouse") {
 	case "clickhouse":
 		s, e := trailch.Open(trailch.Config{Addresses: []string{env("TRAIL_CLICKHOUSE_ADDR", "127.0.0.1:9000")}, Database: env("TRAIL_CLICKHOUSE_DATABASE", "default"), Username: env("TRAIL_CLICKHOUSE_USERNAME", "default"), Password: envfile.Get("TRAIL_CLICKHOUSE_PASSWORD")})
-		if e == nil {
-			e = s.Migrate(ctx)
+		if e != nil {
+			return nil, e
 		}
-		return s, e
+		if e = startup.Migrate(ctx, s); e != nil {
+			_ = s.Close()
+			return nil, e
+		}
+		return s, nil
 	case "postgres":
 		s, e := trailpg.Open(ctx, trailpg.Config{URL: env("TRAIL_POSTGRES_URL", "postgres://trail:trail@127.0.0.1:5432/trail?sslmode=disable"), MaxConnections: int32(envInt("TRAIL_POSTGRES_MAX_CONNECTIONS", 4))})
-		if e == nil {
-			e = s.Migrate(ctx)
+		if e != nil {
+			return nil, e
 		}
-		return s, e
+		if e = startup.Migrate(ctx, s); e != nil {
+			_ = s.Close()
+			return nil, e
+		}
+		return s, nil
 	default:
 		return nil, errors.New("unknown TRAIL_STORE")
 	}

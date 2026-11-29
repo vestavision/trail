@@ -16,6 +16,7 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/vestavision/trail/ingestor"
 	"github.com/vestavision/trail/internal/envfile"
+	"github.com/vestavision/trail/internal/startup"
 	"github.com/vestavision/trail/storage"
 	trailch "github.com/vestavision/trail/storage/clickhouse"
 	trailpg "github.com/vestavision/trail/storage/postgres"
@@ -31,11 +32,18 @@ func main() {
 }
 
 func run(ctx context.Context) error {
+	mode, err := startup.ReadMode()
+	if err != nil {
+		return err
+	}
 	store, err := openStore(ctx)
 	if err != nil {
 		return err
 	}
 	defer store.Close()
+	if mode.MigrationOnly {
+		return nil
+	}
 	conn, err := gonats.Connect(
 		env("TRAIL_NATS_URL", gonats.DefaultURL),
 		gonats.Name("trail-ingestor"),
@@ -132,7 +140,7 @@ func openStore(ctx context.Context) (storage.IngestStore, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := store.Migrate(ctx); err != nil {
+		if err := startup.Migrate(ctx, store); err != nil {
 			_ = store.Close()
 			return nil, err
 		}
@@ -145,7 +153,7 @@ func openStore(ctx context.Context) (storage.IngestStore, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := store.Migrate(ctx); err != nil {
+		if err := startup.Migrate(ctx, store); err != nil {
 			_ = store.Close()
 			return nil, err
 		}

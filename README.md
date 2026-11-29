@@ -281,6 +281,28 @@ profile and point both Go services at `TRAIL_POSTGRES_URL`. See
 [PROVING_GROUND.md](PROVING_GROUND.md) for reproducible validation tiers and the
 measurement checklist.
 
+## Runtime and migration database access
+
+Runtime processes do not run schema migrations by default. Give ingestor,
+explorer and retention separate database logins with only their required data
+permissions. Keep schema ownership and DDL credentials in a separate OpenBao
+migration configuration; do not distribute them to runtime services.
+
+Before deploying a schema change, pass the infrastructure's consistent backup,
+isolated restore and rollback gates. Run an unchanged Trail command image once
+with the migration configuration and both `TRAIL_RUN_MIGRATIONS=true` and
+`TRAIL_MIGRATE_ONLY=true`. It migrates the selected PostgreSQL or ClickHouse
+store and exits before opening NATS, HTTP, retention or payload clients. A
+migration error exits unsuccessfully. Migration-only mode requires the explicit
+migration flag. All three commands support this one-shot mode; retention needs
+no policy file or subcommand for it.
+
+Then deploy runtime configuration with both flags false and the runtime login.
+A runtime login must not own schema objects or have CREATE, SUPERUSER,
+CREATEDB, CREATEROLE, REPLICATION or BYPASSRLS privileges. The repository's local
+development Compose example explicitly enables startup migrations for its
+throwaway databases; production should use the separate one-shot job.
+
 ## Retention
 
 Retention is an optional lifecycle component and is completely separate from

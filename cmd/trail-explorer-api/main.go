@@ -15,6 +15,7 @@ import (
 	"github.com/vestavision/trail/archive"
 	"github.com/vestavision/trail/explorerapi"
 	"github.com/vestavision/trail/internal/envfile"
+	"github.com/vestavision/trail/internal/startup"
 	"github.com/vestavision/trail/payload"
 	"github.com/vestavision/trail/payload/filesystem"
 	trails3 "github.com/vestavision/trail/payload/s3"
@@ -32,11 +33,18 @@ func main() {
 	}
 }
 func run(ctx context.Context) error {
+	mode, err := startup.ReadMode()
+	if err != nil {
+		return err
+	}
 	store, err := openStore(ctx)
 	if err != nil {
 		return err
 	}
 	defer store.Close()
+	if mode.MigrationOnly {
+		return nil
+	}
 	payloads := map[string]payload.Store{}
 	if root := envfile.Get("TRAIL_PAYLOAD_FILESYSTEM_ROOT"); root != "" {
 		fs, err := filesystem.New(root)
@@ -93,7 +101,7 @@ func openStore(ctx context.Context) (interface {
 		if e != nil {
 			return nil, e
 		}
-		if e = s.Migrate(ctx); e != nil {
+		if e = startup.Migrate(ctx, s); e != nil {
 			_ = s.Close()
 			return nil, e
 		}
@@ -103,7 +111,7 @@ func openStore(ctx context.Context) (interface {
 		if e != nil {
 			return nil, e
 		}
-		if e = s.Migrate(ctx); e != nil {
+		if e = startup.Migrate(ctx, s); e != nil {
 			_ = s.Close()
 			return nil, e
 		}
