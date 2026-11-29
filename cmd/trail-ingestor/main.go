@@ -35,7 +35,11 @@ func run(ctx context.Context) error {
 		return err
 	}
 	defer store.Close()
-	conn, err := gonats.Connect(env("TRAIL_NATS_URL", gonats.DefaultURL), gonats.Name("trail-ingestor"))
+	conn, err := gonats.Connect(
+		env("TRAIL_NATS_URL", gonats.DefaultURL),
+		gonats.Name("trail-ingestor"),
+		natsSecurity(env("TRAIL_NATS_CA_FILE", ""), env("TRAIL_NATS_NKEY_SEED_FILE", "")),
+	)
 	if err != nil {
 		return err
 	}
